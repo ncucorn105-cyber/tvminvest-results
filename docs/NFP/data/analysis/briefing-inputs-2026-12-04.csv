@@ -1,0 +1,14 @@
+reference_period,indicator,kind,value,unit,source_url
+2026-11,nonfarm_payroll_change,consensus,92,thousand_jobs,https://www.forexfactory.com/calendar?day=dec04.2026
+2026-11,unemployment_rate,consensus,4.1,percent,https://www.forexfactory.com/calendar?day=dec04.2026
+2026-11,average_hourly_earnings_mom,consensus,0.3,percent,https://www.forexfactory.com/calendar?day=dec04.2026
+2026-10,nonfarm_payroll_change,first_release,165,thousand_jobs,https://www.bls.gov/news.release/archives/empsit_11062026.htm
+2026-11,ism_manufacturing_employment,index,54.2,index,https://www.ismworld.org/globalassets/pub/research-and-surveys/rob/pmi/turk202611pmi.pdf
+2026-10,ism_manufacturing_employment,index,52.4,index,https://www.ismworld.org/globalassets/pub/research-and-surveys/rob/pmi/turk202611pmi.pdf
+2026-11-21,initial_claims,weekly,189000,claims,https://www.dol.gov/ui/data.pdf?eId=3071802f-188c-410d-8283-3cbe4ac37828&eType=EmailBlastContent
+2026-11-21,initial_claims_four_week,weekly,196000,claims,https://www.dol.gov/ui/data.pdf?eId=3071802f-188c-410d-8283-3cbe4ac37828&eType=EmailBlastContent
+2026-11-14,continuing_claims,weekly,1697000,claims,https://www.dol.gov/ui/data.pdf?eId=3071802f-188c-410d-8283-3cbe4ac37828&eType=EmailBlastContent
+2026-10,jolts_openings,monthly,7739,thousand_jobs,https://www.bls.gov/news.release/archives/jolts_12012026.htm
+2026-10,jolts_hires,monthly,5400,thousand_jobs,https://www.bls.gov/news.release/archives/jolts_12012026.htm
+2026-11,adp_private_payroll_change,unpublished_at_cutoff,,thousand_jobs,https://adpemploymentreport.com/
+2026-11,ism_services_employment,unpublished_at_cutoff,,index,https://www.ismworld.org/supply-management-news-and-reports/reports/rob-report-calendar/

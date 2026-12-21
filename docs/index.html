@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TVM Invest｜近期成果</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230f2941'/%3E%3Cpath d='M5 8H27M16 8V26' stroke='white' stroke-width='4'/%3E%3C/svg%3E">
+  <style>
+    :root { color-scheme: light; font-family: "Segoe UI", "Microsoft JhengHei", system-ui, sans-serif; color: #1d2a42; background: #101c30; }
+    * { box-sizing: border-box; }
+    body { margin: 0; height: 100vh; height: 100dvh; display: grid; grid-template-columns: 14.5rem minmax(0, 1fr); }
+    .site-nav { position: relative; z-index: 1; padding: 1.25rem 1rem; color: #f1f5ff; }
+    .site-nav h1 { margin: 0 0 1.25rem; font-size: 1.1875rem; letter-spacing: .02em; }
+    .tabs { display: grid; gap: .375rem; }
+    .menu-toggle { display: none; }
+    button { font: inherit; font-size: .875rem; border: 1px solid transparent; border-radius: .5rem; }
+    button { min-height: 2.75rem; padding: .5rem .75rem; text-align: left; color: #d8e3f8; background: transparent; cursor: pointer; }
+    button:hover { background: #223553; }
+    button[aria-selected="true"] { color: #fff; background: #22385b; border-color: #6f99dd; }
+    button:focus-visible, a:focus-visible { outline: 2px solid #5793ed; outline-offset: 2px; }
+    .workspace { min-width: 0; min-height: 0; overflow: hidden; background: #fff; }
+    .panel { height: 100%; }
+    iframe { display: block; width: 100%; height: 100%; border: 0; background: #fff; }
+    @media (max-width: 47.99rem) {
+      body { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
+      .site-nav { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .625rem .75rem; }
+      .site-nav h1 { margin: 0; font-size: 1rem; }
+      .menu-toggle { display: inline-flex; align-items: center; gap: .4375rem; flex-shrink: 0; border-color: #59709a; }
+      .menu-toggle svg { width: 1rem; height: 1rem; }
+      .tabs {
+        display: none;
+        position: absolute;
+        inset-inline-end: .75rem;
+        top: calc(100% - .125rem);
+        width: min(15rem, calc(100% - 1.5rem));
+        padding: .375rem;
+        background: #192b46;
+        border: 1px solid #59709a;
+        border-radius: .625rem;
+        box-shadow: 0 .75rem 1.5rem #101c305c;
+      }
+      .menu-toggle[aria-expanded="true"] + .tabs { display: grid; }
+    }
+  </style>
+</head>
+<body>
+  <header class="site-nav">
+    <h1>TVM Invest｜近期成果</h1>
+    <button type="button" class="menu-toggle" aria-expanded="false" aria-controls="results-tabs">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2 4h12M2 8h12M2 12h12"/></svg>
+      成果選單
+    </button>
+    <div class="tabs" id="results-tabs" role="tablist" aria-label="成果分頁" aria-orientation="vertical">
+      <button type="button" id="tab-market-sentiment" role="tab" aria-controls="market-sentiment" aria-selected="true">AI 市場情緒</button>
+      <button type="button" id="tab-nfp" role="tab" aria-controls="nfp" aria-selected="false" tabindex="-1">NFP 簡報</button>
+      <button type="button" id="tab-rsi2" role="tab" aria-controls="rsi2" aria-selected="false" tabindex="-1">RSI2 回測</button>
+    </div>
+  </header>
+  <main class="workspace">
+    <section class="panel" id="market-sentiment" role="tabpanel" aria-labelledby="tab-market-sentiment">
+      <iframe title="AI 市場情緒" data-src="https://ncucorn105-cyber.github.io/market-news-data/"></iframe>
+    </section>
+    <section class="panel" id="nfp" role="tabpanel" aria-labelledby="tab-nfp" tabindex="0" hidden>
+      <iframe title="12/4 美國非農就業｜預測與個股交易情境" data-src="NFP/NFP-簡報.html"></iframe>
+    </section>
+    <section class="panel" id="rsi2" role="tabpanel" aria-labelledby="tab-rsi2" hidden>
+      <iframe title="RSI2 回測績效" data-src="trading/results/rsi2/report.html"></iframe>
+    </section>
+  </main>
+  <script>
+    const menuToggle = document.querySelector('.menu-toggle');
+    const tabList = document.getElementById('results-tabs');
+    const tabs = Array.from(tabList.querySelectorAll('[role="tab"]'));
+    const compactLayout = window.matchMedia('(max-width: 47.99rem)');
+    function closeMenu(restoreFocus = false) {
+      if (menuToggle.getAttribute('aria-expanded') !== 'true') return;
+      menuToggle.setAttribute('aria-expanded', 'false');
+      for (const tab of tabs) tab.tabIndex = tab.getAttribute('aria-selected') === 'true' ? 0 : -1;
+      if (restoreFocus) menuToggle.focus();
+    }
+
+    menuToggle.addEventListener('click', () => {
+      if (menuToggle.getAttribute('aria-expanded') === 'true') {
+        closeMenu(true);
+        return;
+      }
+      menuToggle.setAttribute('aria-expanded', 'true');
+      tabs.find(tab => tab.getAttribute('aria-selected') === 'true').focus();
+    });
+
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && compactLayout.matches) closeMenu(true);
+    });
+
+    document.addEventListener('pointerdown', event => {
+      if (!event.target.closest('.site-nav')) closeMenu(tabList.contains(document.activeElement));
+    });
+
+    compactLayout.addEventListener('change', event => {
+      const active = document.activeElement;
+      closeMenu();
+      if (event.matches && tabList.contains(active)) menuToggle.focus();
+      if (!event.matches && active === menuToggle) {
+        tabs.find(tab => tab.getAttribute('aria-selected') === 'true').focus();
+      }
+    });
+
+    function showTab(selectedTab) {
+      for (const tab of tabs) {
+        const selected = tab === selectedTab;
+        const panel = document.getElementById(tab.getAttribute('aria-controls'));
+        tab.setAttribute('aria-selected', String(selected));
+        tab.tabIndex = selected ? 0 : -1;
+        panel.hidden = !selected;
+        if (selected) {
+          const frame = panel.querySelector('iframe[data-src]:not([src])');
+          if (frame) frame.src = frame.dataset.src;
+        }
+      }
+    }
+
+    function selectFromHash() {
+      let panelId = location.hash.slice(1);
+      if (panelId === 'nfp-detail' || panelId.startsWith('nfp-detail-')) {
+        panelId = 'nfp';
+        history.replaceState(history.state, '', '#nfp');
+      }
+      const selectedTab = tabs.find(tab => tab.getAttribute('aria-controls') === panelId);
+      showTab(selectedTab || tabs[0]);
+    }
+
+    tabList.addEventListener('click', event => {
+      const tab = event.target.closest('[role="tab"]');
+      if (!tab) return;
+      showTab(tab);
+      location.hash = tab.getAttribute('aria-controls');
+      if (compactLayout.matches) closeMenu(true);
+    });
+
+    tabList.addEventListener('keydown', event => {
+      const index = tabs.indexOf(event.target);
+      if (index === -1) return;
+      let next;
+      switch (event.key) {
+        case 'ArrowDown': next = (index + 1) % tabs.length; break;
+        case 'ArrowUp': next = (index + tabs.length - 1) % tabs.length; break;
+        case 'Home': next = 0; break;
+        case 'End': next = tabs.length - 1; break;
+        default: return;
+      }
+      event.preventDefault();
+      if (compactLayout.matches) {
+        for (const [index, tab] of tabs.entries()) tab.tabIndex = index === next ? 0 : -1;
+        tabs[next].focus();
+      } else {
+        tabs[next].focus();
+        tabs[next].click();
+      }
+    });
+
+    window.addEventListener('hashchange', selectFromHash);
+    selectFromHash();
+  </script>
+</body>
+</html>

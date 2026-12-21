@@ -1,0 +1,4 @@
+model,intercept_k,u_coef,w_coef,u_squared_coef,u_w_coef,w_squared_coef,standardized_ridge_lambda,reported_mae_k,reported_rmse_k,example_unemployment_pct,example_wage_mom_pct
+quadratic,601.61143,379.59343,-4011.20061,-111.79569,730.32762,1836.73796,,67.26,81.50,4.1,0.3
+ridge_quadratic,832.16174,-104.37118,-58.15993,-14.53609,-17.14087,357.73243,10,71.74,92.87,4.1,0.3
+linear,1140.65759,-245.97998,78.55143,0,0,0,,72.01,93.39,4.1,0.3

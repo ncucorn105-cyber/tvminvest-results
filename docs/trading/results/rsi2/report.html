@@ -1,0 +1,528 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>回測績效</title>
+<style>
+  :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #101822; color: #eff5fc; }
+  * { box-sizing: border-box; }
+  body { margin: 0; }
+  main { max-width: 1120px; margin: auto; padding: clamp(18px, 5vw, 64px); }
+  h1 { margin: 0; font-size: clamp(2rem, 5vw, 3rem); }
+  p { color: #b4c3d4; line-height: 1.6; }
+  section { background: #172332; border: 1px solid #334558; border-radius: 16px; padding: clamp(12px, 3vw, 26px); }
+  .controls, .view { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
+  .controls { justify-content: space-between; }
+  label { display: grid; gap: 6px; color: #d3deeb; font-size: .9rem; }
+  label[hidden] { display: none; }
+  select, input { font: inherit; min-height: 40px; background: #101822; color: #eff5fc; border: 1px solid #536980; border-radius: 7px; padding: 6px 10px; }
+  :focus-visible { outline: 2px solid #69e6cb; outline-offset: 3px; }
+  .chart-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  #thresholds { min-width: 0; padding: 14px; border: 1px solid #334558; border-radius: 10px; }
+  #thresholds h3 { margin: 0 0 12px; font-size: 1rem; }
+  #thresholds label + label { margin-top: 8px; }
+  #thresholds input { width: 100%; padding: 0; accent-color: #69e6cb; }
+  #thresholds output { color: #eff5fc; font-weight: bold; }
+  #thresholds p { font-size: .85rem; margin: 10px 0; }
+  #threshold-reset { font: inherit; color: #eff5fc; background: #101822; border: 1px solid #536980; border-radius: 7px; padding: 7px 10px; cursor: pointer; }
+  #threshold-reset:disabled { opacity: .55; cursor: default; }
+  @media (min-width: 760px) {
+    .chart-layout:has(#thresholds:not([hidden])) { grid-template-columns: minmax(0, 1fr) 190px; align-items: start; }
+  }
+  #value { color: #eff5fc; min-height: 1.6em; font-variant-numeric: tabular-nums; }
+  canvas { width: 100%; height: clamp(260px, 46vw, 440px); display: block; }
+  .inspect { margin: 14px 0 0; }
+  #cursor { padding: 0; width: 100%; accent-color: #69e6cb; }
+  #comparison { margin-bottom: 18px; }
+  #comparison .rankings { max-height: 510px; overflow: auto; }
+  .ranking thead { position: sticky; top: 0; background: #172332; z-index: 1; }
+  .rankings { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 350px), 1fr)); gap: 24px; }
+  .ranking h3 { margin: 0 0 10px; }
+  .ranking table { width: 100%; border-collapse: collapse; font-size: .9rem; font-variant-numeric: tabular-nums; }
+  .ranking th, .ranking td { padding: 5px 4px; border-bottom: 1px solid #334558; text-align: left; }
+  .ranking .return { text-align: right; white-space: nowrap; }
+  .ranking .date { white-space: nowrap; color: #b4c3d4; }
+  .ranking button { font: inherit; background: transparent; color: #eff5fc; border: 0; text-decoration: underline; cursor: pointer; padding: 5px 3px; }
+  .ranking button[aria-current="true"] { color: #69e6cb; font-weight: bold; }
+  .return-track { display: block; position: relative; height: 8px; min-width: 44px; background: #101822; }
+  .return-track::after { content: ""; position: absolute; left: 50%; height: 100%; border-left: 1px solid #8296ad; }
+  .return-bar { position: absolute; height: 100%; }
+  #note { margin-bottom: 0; font-size: .9rem; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>回測績效</h1>
+    <p id="coverage"></p>
+  </header>
+  <section id="comparison" aria-labelledby="comparison-title" hidden>
+    <div class="view">
+      <h2 id="comparison-title">標的績效比較</h2>
+      <label id="interval-control" hidden>K 棒週期<select id="interval"></select></label>
+      <label id="rsi-period-control" hidden>RSI 週期<select id="rsi-period"></select></label>
+      <label>比較資料<select id="comparison-series"><option value="2">策略淨值</option><option value="1">標的收盤價</option></select></label>
+    </div>
+    <p>依各檔可用資料的全期報酬排序，起訖日為 UTC。兩組長條使用相同刻度。</p>
+    <p id="strategy-leader" hidden></p>
+    <div id="rankings" class="rankings"></div>
+  </section>
+  <section aria-label="漲跌幅圖表">
+    <div class="controls">
+      <div class="view">
+        <label id="asset-control" hidden>標的<select id="asset"></select></label>
+        <label>資料<select id="series"><option value="2">策略淨值</option><option value="1">標的收盤價</option></select></label>
+        <label>漲跌幅<select id="mode"><option value="cumulative">區間累計</option><option value="daily">單日</option></select></label>
+      </div>
+      <div class="view">
+        <label>開始日期<input id="start" type="date"></label>
+        <label>結束日期<input id="end" type="date"></label>
+      </div>
+    </div>
+    <p id="value" aria-live="polite"></p>
+    <div class="chart-layout">
+      <canvas id="chart" role="img" aria-label="漲跌幅隨交易日期變化的圖表"></canvas>
+      <div id="thresholds" hidden>
+        <h3 id="threshold-title">RSI 買賣門檻</h3>
+        <label for="buy-threshold"><span>買入 a <output id="buy-value" for="buy-threshold"></output></span><input id="buy-threshold" type="range" min="0" max="100" step="1"></label>
+        <label for="sell-threshold"><span>賣出 b <output id="sell-value" for="sell-threshold"></output></span><input id="sell-threshold" type="range" min="0" max="100" step="1"></label>
+        <p id="default-thresholds"></p>
+        <p id="overlap-note" hidden>買賣條件同時成立時，優先採用買入訊號。</p>
+        <button id="threshold-reset" type="button">重設為最佳組合</button>
+      </div>
+    </div>
+    <label class="inspect">查看交易日<input id="cursor" type="range" min="0" value="0"></label>
+    <p id="note"></p>
+  </section>
+</main>
+<p id="report-load-status" role="status" style="margin: 1rem">正在載入回測資料…</p>
+<script type="module">
+const status = document.getElementById("report-load-status");
+try {
+  const response = await fetch("./report-data-1fb3b597d330.gz");
+  if (!response.ok || !response.body) throw new Error("Unable to download report data");
+  const decoded = response.body.pipeThrough(new DecompressionStream("gzip"));
+  const reportData = await new Response(decoded).json();
+  status.remove();
+
+const { demo, rows: dailyRows } = reportData;
+const datasets = reportData.datasets ?? (reportData.assets
+  ? { [reportData.settings.interval || "1m"]: reportData } : null);
+const minute = Boolean(datasets);
+let assets, settings;
+let rows = dailyRows;
+const elements = Object.fromEntries(
+  ["coverage", "series", "mode", "start", "end", "value", "chart", "cursor", "note"]
+    .map(id => [id, document.getElementById(id)])
+);
+const { chart, cursor, start, end, series, mode } = elements;
+let firstDate, lastDate;
+const context = chart.getContext("2d");
+let points = [];
+let plot;
+
+function setRows(nextRows, description, preserveDates = false) {
+  rows = nextRows;
+  firstDate = rows[0][0].slice(0, 10);
+  lastDate = rows[rows.length - 1][0].slice(0, 10);
+  for (const input of [start, end]) {
+    input.min = firstDate;
+    input.max = lastDate;
+  }
+  if (!preserveDates) {
+    start.value = firstDate;
+    end.value = lastDate;
+  }
+  elements.coverage.textContent = description + " · " + firstDate + " 至 " + lastDate;
+  update();
+}
+
+function percent(value) {
+  if (value === null) return minute ? "無前一根 K 棒資料" : "無前一交易日資料";
+  const rounded = Number(value.toFixed(2));
+  return (rounded > 0 ? "+" : "") + rounded.toFixed(2) + "%";
+}
+
+function update() {
+  const column = Number(series.value);
+  const daily = mode.value === "daily";
+  const from = start.value || firstDate;
+  const to = end.value || lastDate;
+  const base = rows.find(row => row[0].slice(0, 10) >= from)?.[column];
+  points = rows.flatMap((row, index) => {
+    const date = row[0].slice(0, 10);
+    if (date < from || date > to) return [];
+    const reference = daily ? rows[index - 1]?.[column] : base;
+    return [{ date: row[0], value: reference ? (row[column] / reference - 1) * 100 : null }];
+  });
+  cursor.max = Math.max(0, points.length - 1);
+  cursor.value = cursor.max;
+  cursor.disabled = points.length < 2;
+  elements.note.textContent = minute
+    ? (daily ? "每根 K 棒以上一根可用 K 棒為基準，可能跨休市或資料缺口。"
+      : "區間累計以所選範圍內第一根 K 棒收盤為基準。")
+    : (daily ? "單日漲跌幅以資料中的前一個交易日為基準。"
+      : "區間累計漲跌幅以所選範圍內第一個交易日為基準。");
+  draw();
+}
+
+function draw() {
+  const width = chart.clientWidth;
+  const height = chart.clientHeight;
+  const scale = window.devicePixelRatio || 1;
+  chart.width = width * scale;
+  chart.height = height * scale;
+  context.scale(scale, scale);
+  plot = { left: 65, right: width - 14, top: 14, bottom: height - 34 };
+  const selected = points[Number(cursor.value)];
+  elements.value.textContent = selected
+    ? selected.date + "  " + percent(selected.value)
+    : "所選日期範圍沒有交易資料";
+  if (!selected) return;
+  cursor.setAttribute("aria-valuetext", elements.value.textContent);
+  let low = 0;
+  let high = 0;
+  for (const point of points) {
+    if (point.value === null) continue;
+    low = Math.min(low, point.value);
+    high = Math.max(high, point.value);
+  }
+  const padding = Math.max((high - low) * 0.08, 0.05);
+  low -= padding;
+  high += padding;
+  const x = index => plot.left + (plot.right - plot.left) * (
+    points.length === 1 ? 0.5 : index / (points.length - 1)
+  );
+  const y = value => plot.bottom - (value - low) / (high - low) * (plot.bottom - plot.top);
+  context.font = "13px system-ui";
+  context.fillStyle = "#b4c3d4";
+  context.textAlign = "right";
+  context.textBaseline = "middle";
+  context.lineWidth = 1;
+  for (let tick = 0; tick <= 4; tick++) {
+    const level = low + (high - low) * tick / 4;
+    line(plot.left, y(level), plot.right, y(level), "#334558");
+    context.fillText(percent(level), plot.left - 7, y(level), plot.left - 9);
+  }
+  line(plot.left, y(0), plot.right, y(0), "#8296ad");
+  context.textAlign = "center";
+  const labelWidth = minute ? 132 : 96;
+  const labelCount = Math.min(points.length, Math.max(1, Math.floor((plot.right - plot.left) / labelWidth)));
+  for (let index = 0; index < labelCount; index++) {
+    const pointIndex = labelCount === 1 ? Number(cursor.value)
+      : Math.round(index * (points.length - 1) / (labelCount - 1));
+    const labelX = Math.max(labelWidth / 2, Math.min(width - labelWidth / 2, x(pointIndex)));
+    context.fillText(points[pointIndex].date, labelX, plot.bottom + 20);
+  }
+  if (mode.value === "daily") {
+    const barWidth = Math.min(12, (plot.right - plot.left) / points.length * 0.72);
+    points.forEach((point, index) => {
+      if (point.value === null) return;
+      context.fillStyle = point.value >= 0 ? "#69e6cb" : "#ff9c91";
+      context.fillRect(x(index) - barWidth / 2, Math.min(y(0), y(point.value)),
+        barWidth, Math.max(1, Math.abs(y(point.value) - y(0))));
+    });
+  } else {
+    context.strokeStyle = "#69e6cb";
+    context.lineWidth = 2;
+    context.beginPath();
+    points.forEach((point, index) => {
+      if (index === 0) context.moveTo(x(index), y(point.value));
+      else context.lineTo(x(index), y(point.value));
+    });
+    context.stroke();
+  }
+  const selectedX = x(Number(cursor.value));
+  context.lineWidth = 1;
+  line(selectedX, plot.top, selectedX, plot.bottom, "#b4c3d4");
+  if (selected.value !== null) {
+    context.fillStyle = "#eff5fc";
+    context.beginPath();
+    context.arc(selectedX, y(selected.value), 4, 0, 2 * Math.PI);
+    context.fill();
+  }
+}
+
+function line(x1, y1, x2, y2, color) {
+  context.strokeStyle = color;
+  context.beginPath();
+  context.moveTo(x1, y1);
+  context.lineTo(x2, y2);
+  context.stroke();
+}
+
+for (const control of [start, end, series, mode]) control.addEventListener("change", update);
+cursor.addEventListener("input", draw);
+chart.addEventListener("pointermove", event => {
+  if (points.length < 2 || event.pointerType === "touch") return;
+  const position = event.clientX - chart.getBoundingClientRect().left;
+  const fraction = Math.max(0, Math.min(1, (position - plot.left) / (plot.right - plot.left)));
+  const index = Math.round(fraction * (points.length - 1));
+  if (index === Number(cursor.value)) return;
+  cursor.value = index;
+  draw();
+});
+window.addEventListener("resize", draw);
+function simulateThresholds(asset, strategy, buy, sell, period) {
+  const initialCash = strategy.summary.initial_cash;
+  const fee = settings.fee_bps / 10000;
+  const slippage = settings.slippage_bps / 10000;
+  let cash = initialCash;
+  let shares = 0;
+  let target = false;
+  let peak = initialCash;
+  let maxDrawdown = 0;
+  let trades = 0;
+  let gain = 0;
+  let loss = 0;
+  const curve = asset.rows.map(([stamp, close], index) => {
+    const opening = asset.opens[index];
+    if (target && shares === 0) {
+      const cost = opening * (1 + slippage) * (1 + fee);
+      shares = Math.floor(cash / cost);
+      if (shares) {
+        cash -= shares * cost;
+        trades++;
+      }
+    } else if (!target && shares) {
+      cash += shares * (opening * (1 - slippage)) * (1 - fee);
+      shares = 0;
+      trades++;
+    }
+    const equity = cash + shares * close;
+    peak = Math.max(peak, equity);
+    maxDrawdown = Math.max(maxDrawdown, 1 - equity / peak);
+    if (index > 0) {
+      const change = close - asset.rows[index - 1][1];
+      const up = Math.max(0, change);
+      const down = Math.max(0, -change);
+      if (index <= period) {
+        gain += up / period;
+        loss += down / period;
+      } else {
+        gain = (gain * (period - 1) + up) / period;
+        loss = (loss * (period - 1) + down) / period;
+      }
+      if (index >= period) {
+        const rsi = gain + loss ? 100 * gain / (gain + loss) : 50;
+        if (rsi < buy) target = true;
+        else if (rsi > sell) target = false;
+      }
+    }
+    return [stamp, close, equity];
+  });
+  return {
+    rows: curve,
+    summary: {
+      total_return_pct: (curve.at(-1)[2] / initialCash - 1) * 100,
+      max_drawdown_pct: maxDrawdown * 100,
+      trade_count: trades,
+    },
+  };
+}
+
+if (minute) {
+  const intervalSelect = document.getElementById("interval");
+  const periodSelect = document.getElementById("rsi-period");
+  const rsiPeriod = () => Number(periodSelect.value);
+  const strategyFor = asset => asset.strategies?.[rsiPeriod()] ?? asset;
+  for (const interval of Object.keys(datasets)) {
+    intervalSelect.add(new Option(Number.parseInt(interval, 10) + " 分鐘", interval));
+  }
+  document.getElementById("interval-control").hidden = Object.keys(datasets).length < 2;
+  mode.options[1].textContent = "每根 K 棒";
+  const assetSelect = document.getElementById("asset");
+  document.getElementById("asset-control").hidden = false;
+  const comparisonSeries = document.getElementById("comparison-series");
+  const rankings = document.getElementById("rankings");
+  const renderRankings = () => {
+    const column = Number(comparisonSeries.value);
+    const entries = assets.map((asset, index) => {
+      const first = asset.rows[0];
+      const last = asset.rows.at(-1);
+      const strategy = strategyFor(asset);
+      return {
+        asset, index, strategy,
+        change: column === 2 && asset.strategies
+          ? strategy.return_pct : (last[column] / first[column] - 1) * 100,
+        from: first[0].slice(0, 10),
+        to: last[0].slice(0, 10),
+      };
+    }).sort((a, b) => b.change - a.change || a.asset.symbol.localeCompare(b.asset.symbol));
+    const limit = Math.max(0.01, ...entries.map(entry => Math.abs(entry.change)));
+    const showThresholds = settings.optimize && column === 2;
+    const leader = document.getElementById("strategy-leader");
+    leader.hidden = !showThresholds;
+    if (showThresholds) {
+      const { asset, strategy, change } = entries[0];
+      leader.textContent = "全體第一名 " + asset.symbol + "　" + percent(change)
+        + "　a = " + strategy.buy + "，b = " + strategy.sell;
+    }
+    rankings.replaceChildren();
+    for (const category of ["股票", "ETF"]) {
+      const members = entries.filter(entry => entry.asset.category === category);
+      const group = document.createElement("div");
+      group.className = "ranking";
+      const heading = document.createElement("h3");
+      heading.textContent = category + "整體（" + members.length + " 檔）";
+      const table = document.createElement("table");
+      table.setAttribute("aria-label", heading.textContent);
+      table.innerHTML = '<thead><tr><th scope="col">代號</th><th scope="col" colspan="2" class="return">報酬</th><th scope="col">資料期間</th>'
+        + (showThresholds ? '<th scope="col">a</th><th scope="col">b</th>' : '') + '</tr></thead>';
+      const body = table.createTBody();
+      for (const { asset, index, strategy, change, from, to } of members) {
+        const row = body.insertRow();
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = asset.symbol;
+        button.dataset.assetIndex = index;
+        button.setAttribute("aria-current", String(Number(assetSelect.value) === index));
+        button.addEventListener("click", () => {
+          assetSelect.value = String(index);
+          series.value = comparisonSeries.value;
+          selectAsset();
+          assetSelect.focus();
+        });
+        row.insertCell().append(button);
+        const track = document.createElement("span");
+        track.className = "return-track";
+        track.setAttribute("aria-hidden", "true");
+        const bar = document.createElement("span");
+        bar.className = "return-bar";
+        const width = Math.abs(change) / limit * 50;
+        bar.style.width = width + "%";
+        bar.style.left = (change < 0 ? 50 - width : 50) + "%";
+        bar.style.backgroundColor = change < 0 ? "#ff9c91" : "#69e6cb";
+        track.append(bar);
+        row.insertCell().append(track);
+        const value = row.insertCell();
+        value.className = "return";
+        value.textContent = percent(change);
+        const dates = row.insertCell();
+        dates.className = "date";
+        dates.textContent = from.slice(5) + " 至 " + to.slice(5);
+        dates.title = from + " 至 " + to;
+        if (showThresholds) {
+          row.insertCell().textContent = strategy.buy;
+          row.insertCell().textContent = strategy.sell;
+        }
+      }
+      group.append(heading, table);
+      rankings.append(group);
+    }
+  };
+  const thresholds = document.getElementById("thresholds");
+  const buyInput = document.getElementById("buy-threshold");
+  const sellInput = document.getElementById("sell-threshold");
+  const reset = document.getElementById("threshold-reset");
+  const overrides = new Map();
+  const overrideKey = asset => intervalSelect.value + ":" + periodSelect.value + ":" + asset.symbol;
+
+  const showAsset = (preserveDates) => {
+    const asset = assets[Number(assetSelect.value)];
+    const custom = overrides.get(overrideKey(asset));
+    const strategy = strategyFor(asset);
+    const { buy, sell } = custom ?? strategy;
+    thresholds.hidden = !asset.opens;
+    buyInput.value = buy;
+    sellInput.value = sell;
+    document.getElementById("buy-value").value = buy;
+    document.getElementById("sell-value").value = sell;
+    document.getElementById("default-thresholds").textContent =
+      (settings.optimize ? "最佳組合" : "初始組合") + " a = " + strategy.buy + "，b = " + strategy.sell;
+    document.getElementById("overlap-note").hidden = buy <= sell;
+    reset.textContent = settings.optimize ? "重設為最佳組合" : "重設為初始組合";
+    reset.disabled = !custom;
+    const result = custom || asset.strategies
+      ? simulateThresholds(asset, strategy, buy, sell, rsiPeriod()) : asset;
+    const { total_return_pct, max_drawdown_pct, trade_count } = result.summary;
+    const description = asset.symbol + " · a = " + buy + "，b = " + sell
+      + " · UTC · 全期報酬 " + percent(total_return_pct)
+      + " · 最大回撤 " + max_drawdown_pct.toFixed(2) + "% · 成交 " + trade_count + " 筆";
+    setRows(result.rows, description, preserveDates);
+  };
+  const selectAsset = () => {
+    for (const button of rankings.querySelectorAll("button")) {
+      button.setAttribute("aria-current", String(button.dataset.assetIndex === assetSelect.value));
+    }
+    showAsset(false);
+  };
+  for (const input of [buyInput, sellInput]) {
+    input.addEventListener("input", () => {
+      const asset = assets[Number(assetSelect.value)];
+      const buy = input === buyInput ? Number(input.value) : Number(document.getElementById("buy-value").value);
+      const sell = input === sellInput ? Number(input.value) : Number(document.getElementById("sell-value").value);
+      const strategy = strategyFor(asset);
+      if (buy === strategy.buy && sell === strategy.sell) overrides.delete(overrideKey(asset));
+      else overrides.set(overrideKey(asset), { buy, sell });
+      series.value = "2";
+      showAsset(true);
+    });
+  }
+  reset.addEventListener("click", () => {
+    overrides.delete(overrideKey(assets[Number(assetSelect.value)]));
+    series.value = "2";
+    showAsset(true);
+  });
+  const rules = document.createElement("p");
+  document.querySelector("header").append(rules);
+  const updatePeriodLabels = () => {
+    const label = "RSI(" + rsiPeriod() + ")";
+    document.title = label + " " + Number.parseInt(intervalSelect.value, 10) + " 分鐘回測";
+    document.querySelector("h1").textContent = document.title;
+    document.getElementById("threshold-title").textContent = label + " 買賣門檻";
+  };
+  const selectInterval = () => {
+    const previousSymbol = assets?.[Number(assetSelect.value)]?.symbol;
+    ({ assets, settings } = datasets[intervalSelect.value]);
+    const intervalLabel = Number.parseInt(intervalSelect.value, 10) + " 分鐘";
+    const previousPeriod = rsiPeriod();
+    const periods = settings.rsi_periods ?? [2];
+    periodSelect.replaceChildren();
+    for (const period of periods) periodSelect.add(new Option("RSI(" + period + ")", period));
+    periodSelect.value = String(periods.includes(previousPeriod) ? previousPeriod : periods[0]);
+    document.getElementById("rsi-period-control").hidden = periods.length < 2;
+    updatePeriodLabels();
+    cursor.parentElement.firstChild.textContent = "查看 " + intervalLabel + " K 棒";
+    assetSelect.replaceChildren();
+    for (const category of ["股票", "ETF"]) {
+      const group = document.createElement("optgroup");
+      group.label = category;
+      assets.forEach((asset, index) => {
+        if (asset.category === category) group.append(new Option(asset.symbol, index));
+      });
+      assetSelect.append(group);
+    }
+    assetSelect.value = String(Math.max(0, assets.findIndex(asset => asset.symbol === previousSymbol)));
+    rules.textContent = (settings.optimize
+      ? "每檔使用各自的資料期間搜尋 651 組整數門檻。RSI < a 買入（0–20），RSI > b 賣出（70–100），依期末淨值取最佳組合。同分時依 a、b 由小到大選第一組。"
+      : "RSI < " + settings.buy + " 買入，RSI > " + settings.sell + " 賣出。")
+      + "次根可用 K 棒開盤成交。最佳報酬為樣本內結果。每邊手續費 " + settings.fee_bps
+      + " 基點、滑價 " + settings.slippage_bps + " 基點。"
+      + (settings.excluded_date ? " 回測與圖表排除 " + settings.excluded_date + "（UTC）。" : "");
+    renderRankings();
+    selectAsset();
+  };
+  assetSelect.addEventListener("change", selectAsset);
+  comparisonSeries.addEventListener("change", renderRankings);
+  intervalSelect.addEventListener("change", selectInterval);
+  periodSelect.addEventListener("change", () => {
+    updatePeriodLabels();
+    renderRankings();
+    showAsset(true);
+  });
+  selectInterval();
+  document.getElementById("comparison").hidden = false;
+} else {
+  setRows(dailyRows, demo ? "示範行情" : "歷史行情");
+}
+
+} catch (error) {
+  status.textContent = "回測資料載入失敗，請重新整理頁面。";
+  if (!status.isConnected) document.body.prepend(status);
+  console.error(error);
+}
+</script>
+</body>
+</html>
